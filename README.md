@@ -1,113 +1,76 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# FieldVisits (React Native CLI)
 
-# Getting Started
+An offline-first React Native app for field agents logging shop visits in areas with unreliable connectivity.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+Visits are saved locally on the device immediately before any network call is attempted, survive app restarts, and sync automatically to a local stub endpoint with exponential-backoff retries when signal drops.
 
-## Step 1: Start Metro
+---
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## Running the App
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+### Prerequisites
+- Node.js `>= 22.11`
+- React Native CLI environment:
+  - **iOS (macOS):** Xcode + CocoaPods (`pod`)
+  - **Android:** Android Studio + Android SDK + Emulator (or USB-debugging device)
 
-```sh
-# Using npm
-npm start
+### Quick Start (one command per platform after install)
 
-# OR using Yarn
-yarn start
+```bash
+npm install
 ```
 
-## Step 2: Build and run your app
+**iOS Simulator:**
+```bash
+cd ios && pod install && cd .. && npm run ios
+```
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
+**Android Emulator:**
+```bash
 npm run android
-
-# OR using Yarn
-yarn android
 ```
 
-### iOS
-
-New apps use Swift Package Manager (SPM) for iOS dependencies. `init` sets this up for you, so you do not need CocoaPods or `pod install`.
-
-```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
+### Running Tests & Checks
+```bash
+npm test
+npx tsc --noEmit
+npm run lint
 ```
 
-When you add or remove a native library, the next iOS build picks up the change. To refresh the Swift Package Manager setup by hand, run:
+---
 
-```sh
-npx react-native spm update
-```
+## What Was Built
 
-If `init` printed a warning that the Swift Package Manager setup failed, run this command in the project folder, then try again:
+### Core Features
+1. **Two Screens**
+   - **Today's Visits (`src/screens/TodayVisitsScreen.tsx`):** Lists visits logged today (newest first), shows live counts (`logged`, `synced`, `queued`), and displays each visit's sync badge (`Saved on phone`, `Syncing...`, `Synced`, or `Sync failed · Retry`).
+   - **Log a Visit (`src/screens/LogVisitScreen.tsx`):** Captures **Shop Name**, **Visit Outcome** (`Sale Made`, `Restock Needed`, `Follow-Up`, `Shop Closed`, `No Interest`), and a **Note**. Saving writes to local storage first and immediately returns to Today's Visits—never blocking the agent on network state.
+2. **Local Persistence Across Restarts (`src/services/visitStorage.ts`)**
+   - Uses `@react-native-async-storage/async-storage` to persist all visits on-device.
+   - On startup, any visit stranded in `syncing` (e.g., if the OS killed the app mid-upload) is automatically reset to `pending` so nothing is ever lost.
+3. **Offline Queue, Local Sync Stub & Retry (`src/services/syncEngine.ts`, `src/services/syncClient.ts`, `src/hooks/useFieldVisits.ts`)**
+   - Monitors device connectivity with `@react-native-community/netinfo`.
+   - Includes an in-app **Signal Simulator (`Auto` · `Offline` · `Flaky 50%`)** in the top banner so reviewers can test offline queuing, mid-flight 503 failures, exponential backoff (`2s -> 4s -> 8s -> 16s -> 30s` cap), automatic retry on signal recovery, and manual single-item or batch retries without changing host Wi-Fi.
 
-```sh
-npx react-native spm add --deintegrate
-```
+### Stretch Features Included
+- **Shop Front Photo (`react-native-image-picker`):** Agents can take a camera photo or pick a photo from the device library and preview it on the visit card.
+- **Unit Tests (`__tests__/syncEngine.test.ts`, `__tests__/visitStorage.test.ts`, `__tests__/App.test.tsx`):** Covers local persistence, crash-recovery of stranded `syncing` visits, today-only filtering, exponential backoff timing, max auto-retry cap with manual override, targeted retry, and flaky/offline stub behavior.
 
-#### Using CocoaPods instead
+---
 
-To create a new app with CocoaPods, add `--skip-spm` to the `init` command:
+## Testing Offline & Retry Behavior in the App
+1. Tap **Offline** in the top `Signal` bar, then tap **+ Log a Visit** and save a visit.
+2. Notice the visit appears immediately under **Today's Visits** with `"Saved on phone — waiting to sync"`.
+3. Force-close and reopen the app—the visit is still there.
+4. Switch `Signal` to **Flaky 50%** to watch failed uploads increment attempt counts and auto-retry with backoff (or tap **Retry** directly on a failed card).
+5. Switch `Signal` back to **Auto**—all queued/failed visits sync automatically.
 
-```sh
-npx @react-native-community/cli@latest init MyApp --skip-spm
-```
+---
 
-To switch an existing app from Swift Package Manager to CocoaPods, run:
+## One Thing I'd Change
+- **Replace `AsyncStorage` with SQLite (`react-native-quick-sqlite` or WatermelonDB):** `AsyncStorage` rewrites the full JSON array on every visit state transition (`pending -> syncing -> synced`). That is simple and solid for a day's worth of visits (~50–100 items), but if an agent keeps months of history or attaches large base64/binary metadata, per-row SQLite updates and indexed date queries would avoid JSON serialization overhead and eliminate write amplification.
 
-```sh
-npx react-native spm deinit
-bundle install
-cd ios && bundle exec pod install
-```
-
-With CocoaPods, run `bundle exec pod install` again each time you update your native dependencies. For more information, see the [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
-
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
-
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+## What I'd Do Next
+1. **Real Multipart Upload + Idempotency Keys:** Upload shop photos to object storage (e.g., S3 pre-signed URLs) separately from the JSON visit payload, and send the client-generated `visit.id` as an `Idempotency-Key` header so retries after a dropped response never create duplicate server records.
+2. **Photo File Lifecycle:** Copy picked images into app-managed document storage before queuing (temporary picker cache files can be evicted by the OS before an offline visit syncs) and compress/resize before upload.
+3. **Background Sync & History View:** Add OS background fetch/WorkManager scheduling for queued visits when the app is backgrounded, plus a past-days history filter and UI component tests using `@testing-library/react-native`.
